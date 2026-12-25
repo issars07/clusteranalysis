@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cluster Analysis Lab - Market Segments</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background-color: #f8fafc; color: #1e293b; }
+    .canvas-container {
+      position: relative;
+      cursor: crosshair;
+      background-color: white;
+      background-image:
+        linear-gradient(to right, #f1f5f9 1px, transparent 1px),
+        linear-gradient(to bottom, #f1f5f9 1px, transparent 1px);
+      background-size: 50px 50px;
+    }
+    .axis-label { font-size: 14px; font-weight: 800; fill: #1e293b; text-transform: uppercase; letter-spacing: 0.05em; }
+    .tick-text { font-size: 10px; fill: #94a3b8; font-weight: 500; }
+    .modal-bg { background-color: rgba(15, 23, 42, 0.6); backdrop-filter: blur(8px); }
+
+    @keyframes pulse {
+      0% { transform: scale(0.8); opacity: 0.8; }
+      50% { transform: scale(1.4); opacity: 0.2; }
+      100% { transform: scale(0.8); opacity: 0.8; }
+    }
+    .pulsating { transform-origin: center; animation: pulse 2s infinite ease-in-out; }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .segment-card { animation: slideIn 0.3s ease-out; }
+
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+    .shake { animation: shake 0.4s ease-in-out; }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+
+    .toggle-btn.active { background-color: #4f46e5; color: white; border-color: #4f46e5; }
+  </style>
+</head>
+
+<body class="p-4 md:p-8">
+  <div class="max-w-7xl mx-auto">
+    <header class="mb-8 flex justify-between items-start">
+      <div>
+        <h1 class="text-3xl font-bold text-slate-900 tracking-tight">Market Segment Lab</h1>
+        <p class="text-slate-600 font-medium mt-1">Analyze customer behavioral data to identify distinct market segments.</p>
+        <div class="mt-3 bg-slate-100 p-3 rounded-xl border border-slate-200 inline-block">
+          <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">How to use:</p>
+          <p class="text-sm text-slate-700">Place markers at the center of each customer cluster. Once all markers are placed, check your accuracy.</p>
+        </div>
+      </div>
+      <button id="admin-trigger" class="p-3 hover:bg-slate-200 rounded-xl transition-colors bg-white shadow-sm border border-slate-200 group" aria-label="Admin">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+          class="text-slate-400 group-hover:text-slate-900 transition-colors">
+          <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </button>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <div class="lg:col-span-3 space-y-6">
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+          <h2 class="text-xs font-bold text-slate-400 mb-2 uppercase tracking-widest">Lab Objective</h2>
+          <div class="flex items-center gap-4">
+            <div class="bg-indigo-100 p-3 rounded-xl">
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" stroke-width="2.5" class="text-indigo-600">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+              </svg>
+            </div>
+            <div>
+              <p class="text-xs text-slate-500 font-medium">Identify exactly</p>
+              <p class="text-xl font-black text-slate-900"><span id="goal-count">3</span> Clusters</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+          <h2 class="text-xs font-bold text-slate-400 mb-4 uppercase tracking-widest">Controls</h2>
+          <button id="check-btn" class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold transition-all mb-3 disabled:opacity-50 disabled:grayscale" disabled>
+            Check Accuracy
+          </button>
+          <button id="reset-btn" class="w-full py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-colors mb-2">
+            Reset Markers
+          </button>
+          <button id="undo-btn" class="w-full py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-colors mb-2" disabled>
+            Undo Last Marker
+          </button>
+          <button id="generate-btn" class="w-full py-3 px-4 bg-slate-900 hover:bg-black text-white rounded-xl font-medium transition-colors">
+            New Sample
+          </button>
+        </div>
+
+        <div>
+          <h2 class="text-xs font-bold text-slate-400 mb-4 uppercase tracking-widest">Centroid Metrics</h2>
+          <div id="segment-metrics-container" class="space-y-4">
+            <div id="empty-state" class="text-center py-10 border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 px-6">
+              <p class="text-[10px]">Markers data will appear here.</p>
+              <p class="text-[10px] mt-2 text-slate-300">Tip: press Backspace to undo the last marker.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-9">
+        <div id="canvas-container-box" class="canvas-container rounded-2xl shadow-xl border border-slate-200 w-full h-[550px] overflow-hidden">
+          <svg id="svg-canvas" width="100%" height="100%" viewBox="0 0 800 550" role="img" aria-label="Scatter plot canvas">
+            <defs>
+              <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="#1e293b" />
+              </marker>
+            </defs>
+            <g id="grid-layer"></g>
+            <line x1="70" y1="490" x2="70" y2="35" stroke="#1e293b" stroke-width="2.5" marker-end="url(#arrowhead)"/>
+            <text x="25" y="260" transform="rotate(-90 25,260)" class="axis-label" text-anchor="middle">Purchase Amount ($)</text>
+            <line x1="70" y1="490" x2="765" y2="490" stroke="#1e293b" stroke-width="2.5" marker-end="url(#arrowhead)"/>
+            <text x="417" y="535" class="axis-label" text-anchor="middle">Time on Site (Min)</text>
+            <g id="data-points"></g>
+            <g id="connections" opacity="0.15"></g>
+            <g id="true-centers-layer"></g>
+            <g id="centroids"></g>
+            <g id="axis-ticks"></g>
+          </svg>
+        </div>
+
+        <div class="mt-6 flex justify-between items-center bg-white p-4 rounded-xl border border-slate-200">
+          <div class="flex items-center gap-3">
+            <div id="status-dot" class="w-3 h-3 rounded-full bg-slate-300"></div>
+            <span id="instruction-text" class="text-sm font-semibold text-slate-700">Initializing...</span>
+          </div>
+          <span id="centroid-count" class="bg-slate-100 px-3 py-1 rounded-full text-xs font-bold text-slate-500 uppercase">Placed: 0/2</span>
+        </div>
+
+        <!-- Accuracy Report (shown after Check Accuracy) -->
+        <div id="accuracy-report" class="mt-3 hidden bg-white border border-slate-200 rounded-xl p-4">
+          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Actual Centroids</div>
+          <div id="accuracy-report-body" class="text-xs font-mono text-slate-700 space-y-1"></div>
+        </div>
+
+        <p class="mt-2 text-[11px] text-slate-400">
+          Keyboard shortcut: <span class="font-mono font-bold">Backspace</span> removes the last placed marker (before accuracy check).
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Password Modal -->
+  <div id="password-modal" class="fixed inset-0 modal-bg hidden flex items-center justify-center z-50 p-4">
+    <div class="bg-white p-8 rounded-3xl shadow-2xl w-full max-w-sm border border-slate-200">
+      <h2 class="text-xl font-black mb-1 text-slate-900">Admin Access</h2>
+      <p class="text-sm text-slate-500 mb-6">Enter password to unlock parameters.</p>
+      <input type="password" id="admin-password-input"
+        class="w-full p-4 bg-slate-100 rounded-xl mb-4 border border-transparent focus:border-indigo-500 focus:outline-none transition-all font-mono"
+        placeholder="••••••••" />
+      <div id="password-error" class="text-red-500 text-xs font-bold mb-4 hidden">Incorrect password</div>
+      <button id="verify-password" class="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all">Unlock</button>
+      <button id="close-password-modal" class="w-full mt-2 py-3 text-slate-400 font-bold hover:text-slate-600 transition-all">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Admin Modal -->
+  <div id="admin-modal" class="fixed inset-0 modal-bg hidden flex items-center justify-center z-50 p-4">
+    <div class="bg-white p-8 rounded-3xl shadow-2xl w-full max-w-2xl border border-slate-200 overflow-y-auto max-h-[90vh]">
+      <div class="flex justify-between items-start mb-1">
+        <h2 class="text-2xl font-black text-slate-900">Lab Parameters</h2>
+        <span class="text-[10px] font-bold bg-slate-100 px-2 py-1 rounded text-slate-400 uppercase">Auto-Scale Enabled</span>
+      </div>
+      <p class="text-sm text-slate-500 mb-8">Adjust the underlying data generation engine.</p>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <!-- Left Column -->
+        <div class="space-y-6">
+          <div>
+            <div class="flex justify-between items-end mb-3">
+              <label class="text-sm font-bold text-slate-700">Segments (K)</label>
+              <span id="k-display" class="text-lg font-black text-indigo-600">3</span>
+            </div>
+            <input type="range" id="k-value" min="1" max="6" value="3"
+              class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+          </div>
+
+          <!-- JITTER SECTION -->
+          <div class="bg-indigo-50 p-5 rounded-2xl border border-indigo-100 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <label class="text-sm font-bold text-indigo-900 flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                  class="text-indigo-600">
+                  <path d="M21 12a9 9 0 1 1-6.219-8.56"/><path d="m9 10 3 3 7-7"/>
+                </svg>
+                Jitter Centroids
+              </label>
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="jitter-toggle" class="sr-only peer">
+                <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+              </label>
+            </div>
+            <div id="jitter-controls" class="transition-opacity">
+              <div class="flex justify-between items-end mb-2">
+                <label class="text-xs font-bold text-indigo-700 uppercase tracking-tighter">Randomness %</label>
+                <span id="jitter-display" class="text-sm font-black text-indigo-600">50%</span>
+              </div>
+              <input type="range" id="jitter-value" min="0" max="50" step="1" value="50"
+                class="w-full h-1.5 bg-indigo-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+              <p class="text-[10px] text-indigo-400 mt-2 italic">Offsets the true centers by a random % of their coordinate values.</p>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-end mb-3">
+              <label class="text-sm font-bold text-slate-700">Variance (Sigma)</label>
+              <span id="scatter-display" class="text-lg font-black text-indigo-600">1.9</span>
+            </div>
+            <input type="range" id="scatter-value" min="0.2" max="3.0" step="0.1" value="1.9"
+              class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+          </div>
+        </div>
+
+        <!-- Right Column -->
+        <div class="space-y-6">
+          <div>
+            <label class="text-sm font-bold text-slate-700 block mb-3">Distribution Pattern</label>
+            <div class="flex gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200">
+              <button id="pattern-random" class="toggle-btn flex-1 py-2 text-xs font-bold rounded-lg border border-transparent transition-all active">Random</button>
+              <button id="pattern-linear" class="toggle-btn flex-1 py-2 text-xs font-bold rounded-lg border border-transparent transition-all">Linear</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex justify-between items-end mb-3">
+              <label class="text-sm font-bold text-slate-700">Sample Population</label>
+              <span id="pop-display" class="text-lg font-black text-indigo-600">150</span>
+            </div>
+            <input type="range" id="pop-slider" min="50" max="500" step="10" value="150"
+              class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+          </div>
+
+          <div class="pt-4 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-4">
+              <label class="text-sm font-bold text-slate-700">Lock Specific Centers</label>
+              <input type="checkbox" id="manual-toggle" class="w-5 h-5 accent-indigo-600 cursor-pointer" checked>
+            </div>
+            <div id="manual-inputs-container" class="space-y-2 transition-opacity">
+              <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-2">Time (Min), Purchase ($)</p>
+              <div id="manual-list" class="space-y-2"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex gap-3 mt-8 pt-6 border-t border-slate-100">
+        <button id="close-modal" class="flex-1 py-3 bg-slate-100 rounded-xl hover:bg-slate-200 text-slate-600 font-bold transition-all">Cancel</button>
+        <button id="apply-admin" class="flex-1 py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 shadow-lg shadow-indigo-100 transition-all">Update & Regenerate</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const svg = document.getElementById('svg-canvas');
+    const pointsGroup = document.getElementById('data-points');
+    const linesGroup = document.getElementById('connections');
+    const centroidsGroup = document.getElementById('centroids');
+    const trueLayer = document.getElementById('true-centers-layer');
+    const ticksGroup = document.getElementById('axis-ticks');
+    const gridGroup = document.getElementById('grid-layer');
+    const metricsContainer = document.getElementById('segment-metrics-container');
+    const emptyState = document.getElementById('empty-state');
+    const checkBtn = document.getElementById('check-btn');
+    const undoBtn = document.getElementById('undo-btn');
+    const accuracyReport = document.getElementById('accuracy-report');
+    const accuracyReportBody = document.getElementById('accuracy-report-body');
+    const instructionText = document.getElementById('instruction-text');
+    const centroidCounter = document.getElementById('centroid-count');
+    const statusDot = document.getElementById('status-dot');
+    const goalCountSpan = document.getElementById('goal-count');
+
+    const manualToggle = document.getElementById('manual-toggle');
+    const manualContainer = document.getElementById('manual-inputs-container');
+    const manualList = document.getElementById('manual-list');
+    const kSlider = document.getElementById('k-value');
+    const scatterSlider = document.getElementById('scatter-value');
+    const popSlider = document.getElementById('pop-slider');
+    const patternRandomBtn = document.getElementById('pattern-random');
+    const patternLinearBtn = document.getElementById('pattern-linear');
+    const jitterToggle = document.getElementById('jitter-toggle');
+    const jitterValue = document.getElementById('jitter-value');
+    const jitterDisplay = document.getElementById('jitter-display');
+    const jitterControls = document.getElementById('jitter-controls');
+
+    const COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'];
+
+    // Students get exactly one attempt: once they click "Check Accuracy" the lab locks.
+    let lockedAfterCheck = false;
+
+    let rawData = [];
+    let centroids = [];
+    let trueCentersUsedForData = [];
+
+    let config = {
+      k: 3,
+      population: 150,
+      scatter: 1.9,
+      manual: true,
+      manualCoords: [{ x: 20, y: 25 }, { x: 55, y: 70 }, { x: 80, y: 10 }],
+      pattern: 'random',
+      useJitter: true,
+      jitterPercent: 10
+    };
+
+    let showingAccuracy = false;
+      lockedAfterCheck = false;
+    let scaleMaxX = 100; // Time on Site: 0–100 minutes
+    let scaleMaxY = 100; // Purchase Amount: $0–$100
+
+    function init() {
+      syncAdminInputsToConfig();
+      updateManualInputsUI();
+      generateData();
+
+      svg.addEventListener('mousedown', (e) => {
+        if (lockedAfterCheck) return;
+        if (centroids.length < config.k && !showingAccuracy) {
+          const pt = svg.createSVGPoint();
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          const cursor = pt.matrixTransform(svg.getScreenCTM().inverse());
+          if (cursor.x > 70 && cursor.x < 765 && cursor.y < 490 && cursor.y > 35) {
+            addCentroid(cursor.x, cursor.y);
+          }
+        }
+      });
+
+      document.getElementById('reset-btn').onclick = () => {
+        if (lockedAfterCheck) return;
+        resetCentroids();
+      };
+
+      // Undo button (removes the last placed marker)
+      document.getElementById('undo-btn').onclick = () => {
+        if (lockedAfterCheck) return;
+        if (centroids.length > 0 && !showingAccuracy) {
+          centroids.pop();
+          updateAssignments();
+          render();
+        }
+      };
+      document.getElementById('generate-btn').onclick = () => {
+        if (lockedAfterCheck) return;
+        generateData();
+      };
+
+      document.getElementById('check-btn').onclick = () => {
+        if (lockedAfterCheck) return;
+        lockedAfterCheck = true;
+        showingAccuracy = true;
+        const report = computeAccuracyReport();
+
+        // Show summary in the status line
+        instructionText.textContent = (report.avgDist !== null)
+          ? `Avg distance to true centers: ${report.avgDist.toFixed(1)}`
+          : "Accuracy check complete.";
+
+        // Report the actual centroids (true centers used for generating the data)
+        accuracyReport.classList.remove('hidden');
+        accuracyReportBody.innerHTML = (report.matches.length ? report.matches : trueCentersUsedForData.map((tc, idx) => ({
+          placedIdx: idx + 1,
+          target: { x: tc.x, y: tc.y },
+          dist: null
+        }))).map(m => {
+          const tX = Math.round(m.target.x);
+          const tY = Math.round(m.target.y);
+          const distTxt = (m.dist === null || Number.isNaN(m.dist)) ? '' : `  |  dist: ${m.dist.toFixed(1)}`;
+          return `<div>Target ${m.placedIdx}: (Time ${tX}, Purchase ${tY})${distTxt}</div>`;
+        }).join('');
+
+        // Lock the lab: no more actions after first accuracy check
+        checkBtn.disabled = true;
+        const resetBtn = document.getElementById('reset-btn');
+        const genBtn = document.getElementById('generate-btn');
+        resetBtn.disabled = true;
+        genBtn.disabled = true;
+        undoBtn.disabled = true;
+        resetBtn.classList.add('opacity-50', 'grayscale');
+        genBtn.classList.add('opacity-50', 'grayscale');
+        undoBtn.classList.add('opacity-50', 'grayscale');
+        statusDot.className = "w-3 h-3 rounded-full bg-slate-400";
+
+        render();
+      };
+
+      document.getElementById('admin-trigger').onclick = () => {
+        document.getElementById('password-modal').classList.remove('hidden');
+        document.getElementById('admin-password-input').focus();
+      };
+
+      document.getElementById('close-password-modal').onclick = () => {
+        document.getElementById('password-modal').classList.add('hidden');
+      };
+
+      document.getElementById('verify-password').onclick = verifyAdminPassword;
+      document.getElementById('admin-password-input').addEventListener('keypress', (e) => { if (e.key === 'Enter') verifyAdminPassword(); });
+
+      document.getElementById('admin-password-input').addEventListener('input', () => {
+        document.getElementById('password-error').classList.add('hidden');
+      });
+
+      document.getElementById('close-modal').onclick = () => document.getElementById('admin-modal').classList.add('hidden');
+
+      kSlider.oninput = () => {
+        document.getElementById('k-display').textContent = kSlider.value;
+        updateManualInputsUI();
+      };
+      scatterSlider.oninput = () => document.getElementById('scatter-display').textContent = parseFloat(scatterSlider.value).toFixed(1);
+      popSlider.oninput = () => document.getElementById('pop-display').textContent = popSlider.value;
+
+      jitterValue.oninput = () => jitterDisplay.textContent = jitterValue.value + '%';
+      jitterToggle.onchange = () => {
+        jitterControls.style.opacity = jitterToggle.checked ? '1' : '0.5';
+        jitterControls.style.pointerEvents = jitterToggle.checked ? 'auto' : 'none';
+      };
+
+      manualToggle.onchange = (e) => {
+        manualContainer.style.opacity = e.target.checked ? '1' : '0.5';
+        manualContainer.style.pointerEvents = e.target.checked ? 'auto' : 'none';
+      };
+
+      patternRandomBtn.onclick = () => {
+        patternRandomBtn.classList.add('active');
+        patternLinearBtn.classList.remove('active');
+      };
+      patternLinearBtn.onclick = () => {
+        patternLinearBtn.classList.add('active');
+        patternRandomBtn.classList.remove('active');
+      };
+
+      document.getElementById('apply-admin').onclick = applyAdminSettings;
+
+// INSERT
+const genBtn = document.getElementById('generate-btn');
+if (genBtn) {
+  genBtn.disabled = true;
+  genBtn.classList.add('opacity-50', 'grayscale', 'cursor-not-allowed');
+}
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && centroids.length > 0 && !showingAccuracy) {
+          e.preventDefault();
+          centroids.pop();
+          updateAssignments();
+          render();
+          checkBtn.disabled = centroids.length !== config.k;
+          if (centroids.length !== config.k) {
+            statusDot.className = "w-3 h-3 rounded-full bg-amber-400";
+          }
+        }
+      });
+    }
+
+    function syncAdminInputsToConfig() {
+      kSlider.value = config.k;
+      document.getElementById('k-display').textContent = config.k;
+
+      scatterSlider.value = config.scatter;
+      document.getElementById('scatter-display').textContent = config.scatter.toFixed(1);
+
+      popSlider.value = config.population;
+      document.getElementById('pop-display').textContent = config.population;
+
+      manualToggle.checked = config.manual;
+      manualContainer.style.opacity = config.manual ? '1' : '0.5';
+      manualContainer.style.pointerEvents = config.manual ? 'auto' : 'none';
+
+      jitterToggle.checked = config.useJitter;
+      jitterValue.value = config.jitterPercent;
+      jitterDisplay.textContent = config.jitterPercent + '%';
+      jitterControls.style.opacity = config.useJitter ? '1' : '0.5';
+      jitterControls.style.pointerEvents = config.useJitter ? 'auto' : 'none';
+
+      if (config.pattern === 'linear') {
+        patternLinearBtn.classList.add('active');
+        patternRandomBtn.classList.remove('active');
+      } else {
+        patternRandomBtn.classList.add('active');
+        patternLinearBtn.classList.remove('active');
+      }
+
+      goalCountSpan.textContent = config.k;
+    }
+
+    function verifyAdminPassword() {
+      const input = document.getElementById('admin-password-input');
+      const err = document.getElementById('password-error');
+
+      if (input.value === 'admin413') {
+        err.classList.add('hidden');
+        input.classList.remove('shake');
+
+        document.getElementById('password-modal').classList.add('hidden');
+        document.getElementById('admin-modal').classList.remove('hidden');
+        input.value = '';
+      } else {
+        err.classList.remove('hidden');
+        input.classList.add('shake');
+        setTimeout(() => input.classList.remove('shake'), 400);
+      }
+    }
+
+    function updateManualInputsUI() {
+      const k = parseInt(kSlider.value, 10);
+      manualList.innerHTML = '';
+      for (let i = 0; i < k; i++) {
+        const defaultX = config.manualCoords[i] ? config.manualCoords[i].x : (20 + i * 20);
+        const defaultY = config.manualCoords[i] ? config.manualCoords[i].y : (100 + i * 150);
+        const div = document.createElement('div');
+        div.className = 'flex items-center gap-2';
+        div.innerHTML = `
+          <span class="text-[10px] font-bold text-slate-400 w-4">${i + 1}</span>
+          <input type="number" step="1" value="${defaultX}" class="manual-x-input flex-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono" placeholder="X">
+          <input type="number" step="1" value="${defaultY}" class="manual-y-input flex-1 p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono" placeholder="Y">
+        `;
+        manualList.appendChild(div);
+      }
+    }
+
+    function applyAdminSettings() {
+      config.k = parseInt(kSlider.value, 10);
+      config.population = parseInt(popSlider.value, 10);
+      config.scatter = parseFloat(scatterSlider.value);
+      config.manual = manualToggle.checked;
+      config.useJitter = jitterToggle.checked;
+      config.jitterPercent = parseInt(jitterValue.value, 10);
+      config.pattern = patternRandomBtn.classList.contains('active') ? 'random' : 'linear';
+
+      if (config.manual) {
+        const xs = document.querySelectorAll('.manual-x-input');
+        const ys = document.querySelectorAll('.manual-y-input');
+        config.manualCoords = Array.from(xs).map((x, idx) => ({
+          x: Math.max(0, parseFloat(x.value) || 0),
+          y: Math.max(0, parseFloat(ys[idx].value) || 0)
+        }));
+
+        while (config.manualCoords.length < config.k) {
+          const i = config.manualCoords.length;
+          config.manualCoords.push({ x: 20 + i * 15, y: 100 + i * 80 });
+        }
+        config.manualCoords = config.manualCoords.slice(0, config.k);
+      }
+
+      goalCountSpan.textContent = config.k;
+      generateData();
+      document.getElementById('admin-modal').classList.add('hidden');
+    }
+
+    function updateScales() {
+      if (rawData.length === 0) return;
+      const maxX = Math.max(...rawData.map(p => p.x), ...trueCentersUsedForData.map(c => c.x));
+      const maxY = Math.max(...rawData.map(p => p.y), ...trueCentersUsedForData.map(c => c.y));
+      scaleMaxX = Math.ceil((maxX * 1.15) / 10) * 10;
+      scaleMaxY = Math.ceil((maxY * 1.15) / 50) * 50;
+      if (scaleMaxX < 10) scaleMaxX = 100;
+      if (scaleMaxY < 10) scaleMaxY = 100;
+    }
+
+    function rawToSvgX(val) { return 70 + (val / scaleMaxX) * 695; }
+    function rawToSvgY(val) { return 490 - (val / scaleMaxY) * 455; }
+    function svgToRawX(svgX) { return ((svgX - 70) / 695) * scaleMaxX; }
+    function svgToRawY(svgY) { return ((490 - svgY) / 455) * scaleMaxY; }
+
+    function generateData() {
+      // If students already checked accuracy, don't allow regeneration
+      if (lockedAfterCheck) return;
+      rawData = [];
+      let baseCenters = [];
+      showingAccuracy = false;
+
+      instructionText.textContent = "Initializing...";
+      statusDot.className = "w-3 h-3 rounded-full bg-slate-300";
+
+      if (config.manual) {
+        baseCenters = config.manualCoords.map(c => ({ ...c }));
+      } else if (config.pattern === 'linear') {
+        for (let i = 0; i < config.k; i++) {
+          const step = 80 / (config.k + 1);
+          const baseX = step * (i + 1);
+          baseCenters.push({ x: baseX, y: baseX * 5 });
+        }
+      } else {
+        for (let i = 0; i < config.k; i++) {
+          baseCenters.push({ x: Math.random() * 100, y: Math.random() * 100 });
+        }
+      }
+
+      trueCentersUsedForData = baseCenters.map(c => {
+        if (!config.useJitter) return { ...c };
+        const factor = config.jitterPercent / 100;
+        const offsetX = (Math.random() * 2 - 1) * (c.x * factor);
+        const offsetY = (Math.random() * 2 - 1) * (c.y * factor);
+        return { x: Math.max(0, c.x + offsetX), y: Math.max(0, c.y + offsetY) };
+      });
+
+      const pointsPerCenter = Math.floor(config.population / config.k);
+      trueCentersUsedForData.forEach((c, idx) => {
+        const count = (idx === config.k - 1) ? pointsPerCenter + (config.population % config.k) : pointsPerCenter;
+        const spreadX = Math.max(3, c.x * 0.12) * config.scatter;
+        const spreadY = Math.max(3, c.y * 0.12) * config.scatter;
+
+        for (let i = 0; i < count; i++) {
+          const u = 1 - Math.random();
+          const v = 1 - Math.random();
+          const mag = Math.sqrt(-2.0 * Math.log(u));
+
+          const px = c.x + mag * Math.cos(2 * Math.PI * v) * spreadX;
+          const py = c.y + mag * Math.sin(2 * Math.PI * v) * spreadY;
+
+          rawData.push({ x: Math.max(0, px), y: Math.max(0, py), cluster: null });
+        }
+      });
+
+      updateScales();
+      resetCentroids();
+    }
+
+    function addCentroid(svgX, svgY) {
+      const rawX = svgToRawX(svgX);
+      const rawY = svgToRawY(svgY);
+      centroids.push({ rawX, rawY, svgX, svgY, color: COLORS[centroids.length % COLORS.length] });
+      updateAssignments();
+      render();
+      if (centroids.length === config.k) {
+        checkBtn.disabled = false;
+        statusDot.className = "w-3 h-3 rounded-full bg-indigo-500 animate-pulse";
+      }
+    }
+
+    function resetCentroids() {
+      if (lockedAfterCheck) return;
+      centroids = [];
+      showingAccuracy = false;
+      rawData.forEach(p => p.cluster = null);
+      checkBtn.disabled = true;
+      statusDot.className = "w-3 h-3 rounded-full bg-amber-400";
+      metricsContainer.querySelectorAll('.segment-card').forEach(c => c.remove());
+
+      // Hide accuracy report
+      accuracyReport.classList.add('hidden');
+      accuracyReportBody.innerHTML = '';
+
+      render();
+    }
+
+    function updateAssignments() {
+      if (centroids.length === 0) return;
+      rawData.forEach(p => {
+        let minDist = Infinity;
+        let closest = 0;
+        centroids.forEach((c, i) => {
+          // VISUAL (SVG-space) distance instead of raw data distance
+const px = rawToSvgX(p.x);
+const py = rawToSvgY(p.y);
+const cx = rawToSvgX(c.rawX);
+const cy = rawToSvgY(c.rawY);
+const d = (px - cx) ** 2 + (py - cy) ** 2;
+
+          if (d < minDist) { minDist = d; closest = i; }
+        });
+        p.cluster = closest;
+      });
+    }
+
+    function computeAccuracyReport() {
+      const tempTrue = [...trueCentersUsedForData];
+      const matches = [];
+
+      centroids.forEach((c, i) => {
+        let bestIdx = -1;
+        let bestDist = Infinity;
+
+        tempTrue.forEach((tc, tIdx) => {
+          if (tc === null) return;
+          const d = Math.sqrt((c.rawX - tc.x) ** 2 + (c.rawY - tc.y) ** 2);
+          if (d < bestDist) { bestDist = d; bestIdx = tIdx; }
+        });
+
+        if (bestIdx !== -1) {
+          matches.push({
+            placedIdx: i + 1,
+            placed: { x: c.rawX, y: c.rawY },
+            target: { x: tempTrue[bestIdx].x, y: tempTrue[bestIdx].y },
+            dist: bestDist
+          });
+          tempTrue[bestIdx] = null;
+        }
+      });
+
+      const avgDist = matches.length ? matches.reduce((s, m) => s + m.dist, 0) / matches.length : null;
+      return { matches, avgDist };
+    }
+
+    function render() {
+      // Enable/disable Undo based on whether there is anything to undo
+      undoBtn.disabled = (centroids.length === 0 || showingAccuracy);
+      if (undoBtn.disabled) {
+        undoBtn.classList.add('opacity-50', 'grayscale');
+      } else {
+        undoBtn.classList.remove('opacity-50', 'grayscale');
+      }
+      let ticks = '';
+      let grid = '';
+      for (let i = 0; i <= 5; i++) {
+        const xVal = (i / 5) * scaleMaxX;
+        const yVal = (i / 5) * scaleMaxY;
+        const sx = rawToSvgX(xVal);
+        const sy = rawToSvgY(yVal);
+        ticks += `<text x="${sx}" y="505" class="tick-text" text-anchor="middle">${Math.round(xVal)}</text>`;
+        grid += `<line x1="${sx}" y1="490" x2="${sx}" y2="35" stroke="#f1f5f9" stroke-width="1" />`;
+        ticks += `<text x="60" y="${sy + 4}" class="tick-text" text-anchor="end">${Math.round(yVal)}</text>`;
+        grid += `<line x1="70" y1="${sy}" x2="765" y2="${sy}" stroke="#f1f5f9" stroke-width="1" />`;
+      }
+      ticksGroup.innerHTML = ticks;
+      gridGroup.innerHTML = grid;
+
+      linesGroup.innerHTML = (centroids.length > 0) ? rawData.map(p => {
+        if (p.cluster === null) return '';
+        const c = centroids[p.cluster];
+        if (!c) return '';
+        return `<line x1="${rawToSvgX(p.x)}" y1="${rawToSvgY(p.y)}" x2="${rawToSvgX(c.rawX)}" y2="${rawToSvgY(c.rawY)}" stroke="${c.color}" stroke-width="0.8" />`;
+      }).join('') : '';
+
+      pointsGroup.innerHTML = rawData.map(p => `
+        <circle cx="${rawToSvgX(p.x)}" cy="${rawToSvgY(p.y)}" r="4"
+          fill="${p.cluster !== null && centroids[p.cluster] ? centroids[p.cluster].color : '#cbd5e1'}"
+          stroke="white" stroke-width="0.5" />
+      `).join('');
+
+      if (showingAccuracy) {
+        const matchedTrueCenters = [];
+        const tempTrueCenters = [...trueCentersUsedForData];
+
+        centroids.forEach((c, i) => {
+          let bestIdx = -1;
+          let bestDist = Infinity;
+          tempTrueCenters.forEach((tc, tIdx) => {
+            if (tc === null) return;
+            const d = Math.sqrt((c.rawX - tc.x) ** 2 + (c.rawY - tc.y) ** 2);
+            if (d < bestDist) { bestDist = d; bestIdx = tIdx; }
+          });
+          if (bestIdx !== -1) {
+            matchedTrueCenters.push({ ...tempTrueCenters[bestIdx], color: c.color, id: i + 1 });
+            tempTrueCenters[bestIdx] = null;
+          }
+        });
+
+        trueLayer.innerHTML = matchedTrueCenters.map((tc) => {
+          const sx = rawToSvgX(tc.x);
+          const sy = rawToSvgY(tc.y);
+          return `
+            <g>
+              <circle cx="${sx}" cy="${sy}" r="35" fill="${tc.color}" opacity="0.1" class="pulsating" />
+              <circle cx="${sx}" cy="${sy}" r="12" fill="white" stroke="${tc.color}" stroke-width="3" />
+              <circle cx="${sx}" cy="${sy}" r="4" fill="${tc.color}" />
+              <text x="${sx}" y="${sy - 20}" text-anchor="middle" font-size="10" font-weight="900" fill="${tc.color}"
+                style="text-shadow: 0 1px 4px white">TARGET ${tc.id}</text>
+            </g>
+          `;
+        }).join('');
+      } else {
+        trueLayer.innerHTML = '';
+      }
+
+      centroidsGroup.innerHTML = centroids.map((c, i) => {
+        const sx = rawToSvgX(c.rawX);
+        const sy = rawToSvgY(c.rawY);
+        return `
+          <g>
+            <rect x="${sx - 12}" y="${sy - 12}" width="24" height="24" fill="${c.color}" stroke="white" stroke-width="3"
+              transform="rotate(45 ${sx} ${sy})" />
+            <text x="${sx}" y="${sy + 4.5}" text-anchor="middle" font-size="11" font-weight="900" fill="white">${i + 1}</text>
+          </g>
+        `;
+      }).join('');
+
+      centroidCounter.textContent = `Placed: ${centroids.length}/${config.k}`;
+
+      if (!showingAccuracy) {
+        instructionText.textContent = (centroids.length < config.k)
+          ? `Locate Center of Segment ${centroids.length + 1}`
+          : "Ready to check accuracy.";
+      }
+
+      renderMetricCards();
+    }
+
+    function renderMetricCards() {
+      if (centroids.length === 0) {
+        emptyState.style.display = 'block';
+        return;
+      }
+      emptyState.style.display = 'none';
+
+      centroids.forEach((c, i) => {
+        const cardId = `card-segment-${i}`;
+        let card = document.getElementById(cardId);
+
+        if (card) {
+          card.querySelector('.time-val').textContent = Math.round(c.rawX) + ' min';
+          card.querySelector('.spend-val').textContent = '$' + Math.round(c.rawY);
+        } else {
+          card = document.createElement('div');
+          card.id = cardId;
+          card.className = 'segment-card bg-white rounded-2xl shadow-sm border p-4 mb-4 border-slate-200';
+          card.innerHTML = `
+            <div class="flex items-center gap-2 mb-3">
+              <span class="w-6 h-6 flex items-center justify-center rounded-lg text-[10px] font-black text-white" style="background-color: ${c.color}">${i + 1}</span>
+              <h3 class="font-bold text-slate-800 text-sm">Cluster ${i + 1}</h3>
+            </div>
+            <div class="space-y-2">
+              <div class="flex justify-between text-xs font-mono">
+                <span class="text-slate-400">Time</span>
+                <span class="time-val font-bold text-slate-700">${Math.round(c.rawX)} min</span>
+              </div>
+              <div class="flex justify-between text-xs font-mono">
+                <span class="text-slate-400">Purchase</span>
+                <span class="spend-val font-bold text-slate-700">$${Math.round(c.rawY)}</span>
+              </div>
+            </div>
+          `;
+          metricsContainer.appendChild(card);
+        }
+      });
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
