@@ -25,13 +25,13 @@
       50% { transform: scale(1.4); opacity: 0.2; }
       100% { transform: scale(0.8); opacity: 0.8; }
     }
-    .pulsating { transform-origin: center; animation: pulse 2s infinite ease-in-out; }
+    .pulsating { transform-box: fill-box; transform-origin: center; animation: pulse 2s infinite ease-in-out; }
 
     @keyframes slideIn {
       from { opacity: 0; transform: translateY(10px); }
       to { opacity: 1; transform: translateY(0); }
     }
-    .segment-card { animation: slideIn 0.3s ease-out; }
+    .card-new { animation: slideIn 0.3s ease-out; }
 
     input[type="number"]::-webkit-inner-spin-button,
     input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
@@ -44,6 +44,22 @@
     }
 
     .toggle-btn.active { background-color: #4f46e5; color: white; border-color: #4f46e5; }
+
+    /* Cluster cards: one row (one column per cluster) when the panel sits above the chart,
+       a single column when the panel sits beside the chart on wide screens. */
+    .metrics-row { display: grid; gap: 0.75rem; grid-template-columns: repeat(var(--k, 3), minmax(0, 1fr)); }
+    .metrics-row #empty-state { grid-column: 1 / -1; }
+    @media (min-width: 1024px) { .metrics-row { grid-template-columns: 1fr; } }
+
+    /* Accuracy result shown in the status bar after "Check Accuracy" */
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.15; }
+    }
+    .blink { animation: blink 1s ease-in-out infinite; }
+    .status-bar-result { padding: 1.5rem 1.75rem; border: 2px solid #4f46e5; background-color: #eef2ff; }
+    .status-label-result { font-size: 1.25rem; font-weight: 800; color: #1e293b; }
+    .avg-number { font-size: 2.5rem; font-weight: 900; color: #4f46e5; margin-left: 0.5rem; line-height: 1; }
   </style>
 </head>
 
@@ -52,7 +68,7 @@
     <header class="mb-8 flex justify-between items-start">
       <div>
         <h1 class="text-3xl font-bold text-slate-900 tracking-tight">Market Segment Lab</h1>
-        <p class="text-slate-600 font-medium mt-1">Analyze customer behavioral data to identify distinct market segments.</p>
+        <p class="text-slate-600 font-medium mt-1">Each dot is a customer's average monthly spending online and in our stores. Identify the distinct shopper segments.</p>
         <div class="mt-3 bg-slate-100 p-3 rounded-xl border border-slate-200 inline-block">
           <p class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">How to use:</p>
           <p class="text-sm text-slate-700">Place markers at the center of each customer cluster. Once all markers are placed, check your accuracy.</p>
@@ -97,15 +113,12 @@
           <button id="undo-btn" class="w-full py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium transition-colors mb-2" disabled>
             Undo Last Marker
           </button>
-          <button id="generate-btn" class="w-full py-3 px-4 bg-slate-900 hover:bg-black text-white rounded-xl font-medium transition-colors">
-            New Sample
-          </button>
         </div>
 
         <div>
           <h2 class="text-xs font-bold text-slate-400 mb-4 uppercase tracking-widest">Centroid Metrics</h2>
-          <div id="segment-metrics-container" class="space-y-4">
-            <div id="empty-state" class="text-center py-10 border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 px-6">
+          <div id="segment-metrics-container" class="metrics-row">
+            <div id="empty-state" class="text-center py-6 border-2 border-dashed border-slate-200 rounded-2xl text-slate-400 px-6">
               <p class="text-[10px]">Markers data will appear here.</p>
               <p class="text-[10px] mt-2 text-slate-300">Tip: press Backspace to undo the last marker.</p>
             </div>
@@ -123,9 +136,9 @@
             </defs>
             <g id="grid-layer"></g>
             <line x1="70" y1="490" x2="70" y2="35" stroke="#1e293b" stroke-width="2.5" marker-end="url(#arrowhead)"/>
-            <text x="25" y="260" transform="rotate(-90 25,260)" class="axis-label" text-anchor="middle">Purchase Amount ($)</text>
+            <text x="25" y="260" transform="rotate(-90 25,260)" class="axis-label" text-anchor="middle">In-Store Spend ($/month)</text>
             <line x1="70" y1="490" x2="765" y2="490" stroke="#1e293b" stroke-width="2.5" marker-end="url(#arrowhead)"/>
-            <text x="417" y="535" class="axis-label" text-anchor="middle">Time on Site (Min)</text>
+            <text x="417" y="535" class="axis-label" text-anchor="middle">Online Spend ($/month)</text>
             <g id="data-points"></g>
             <g id="connections" opacity="0.15"></g>
             <g id="true-centers-layer"></g>
@@ -134,7 +147,7 @@
           </svg>
         </div>
 
-        <div class="mt-6 flex justify-between items-center bg-white p-4 rounded-xl border border-slate-200">
+        <div id="status-bar" class="mt-6 flex justify-between items-center bg-white p-4 rounded-xl border border-slate-200">
           <div class="flex items-center gap-3">
             <div id="status-dot" class="w-3 h-3 rounded-full bg-slate-300"></div>
             <span id="instruction-text" class="text-sm font-semibold text-slate-700">Initializing...</span>
@@ -144,7 +157,7 @@
 
         <!-- Accuracy Report (shown after Check Accuracy) -->
         <div id="accuracy-report" class="mt-3 hidden bg-white border border-slate-200 rounded-xl p-4">
-          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Actual Centroids</div>
+          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">K-Means Centroids</div>
           <div id="accuracy-report-body" class="text-xs font-mono text-slate-700 space-y-1"></div>
         </div>
 
@@ -220,9 +233,9 @@
           <div>
             <div class="flex justify-between items-end mb-3">
               <label class="text-sm font-bold text-slate-700">Variance (Sigma)</label>
-              <span id="scatter-display" class="text-lg font-black text-indigo-600">1.9</span>
+              <span id="scatter-display" class="text-lg font-black text-indigo-600">2.5</span>
             </div>
-            <input type="range" id="scatter-value" min="0.2" max="3.0" step="0.1" value="1.9"
+            <input type="range" id="scatter-value" min="0.2" max="3.0" step="0.1" value="2.5"
               class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600">
           </div>
         </div>
@@ -252,7 +265,7 @@
               <input type="checkbox" id="manual-toggle" class="w-5 h-5 accent-indigo-600 cursor-pointer" checked>
             </div>
             <div id="manual-inputs-container" class="space-y-2 transition-opacity">
-              <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-2">Time (Min), Purchase ($)</p>
+              <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-2">Online ($/mo), In-Store ($/mo)</p>
               <div id="manual-list" class="space-y-2"></div>
             </div>
           </div>
@@ -300,19 +313,30 @@
 
     const COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'];
 
+    // Default segment centers: (online $/month, in-store $/month)
+    const DEFAULT_COORDS = [
+      { x: 132, y: 58 },   // Online-first shoppers
+      { x: 62,  y: 128 },  // Store loyalists
+      { x: 145, y: 145 },  // Big spenders in both channels
+      { x: 35,  y: 35 },   // Occasional buyers
+      { x: 100, y: 100 },  // Balanced shoppers
+      { x: 220, y: 90 }    // Heavy online, moderate in-store
+    ];
+
     // Students get exactly one attempt: once they click "Check Accuracy" the lab locks.
     let lockedAfterCheck = false;
 
     let rawData = [];
     let centroids = [];
-    let trueCentersUsedForData = [];
+    let trueCentersUsedForData = []; // centers used only to GENERATE the sample
+    let kmeansCenters = [];          // K-means centroids of the sample = the answer key
 
     let config = {
       k: 3,
       population: 150,
-      scatter: 1.9,
+      scatter: 2.5,
       manual: true,
-      manualCoords: [{ x: 20, y: 25 }, { x: 55, y: 70 }, { x: 80, y: 10 }],
+      manualCoords: DEFAULT_COORDS.slice(0, 3).map(c => ({ ...c })),
       pattern: 'random',
       useJitter: true,
       jitterPercent: 10
@@ -320,8 +344,8 @@
 
     let showingAccuracy = false;
       lockedAfterCheck = false;
-    let scaleMaxX = 100; // Time on Site: 0–100 minutes
-    let scaleMaxY = 100; // Purchase Amount: $0–$100
+    let scaleMaxX = 100; // Online spend axis max ($/month), set by updateScales()
+    let scaleMaxY = 100; // In-store spend axis max ($/month), same $ per pixel as X
 
     function init() {
       syncAdminInputsToConfig();
@@ -355,48 +379,10 @@
           render();
         }
       };
-      document.getElementById('generate-btn').onclick = () => {
-        if (lockedAfterCheck) return;
-        generateData();
-      };
-
       document.getElementById('check-btn').onclick = () => {
         if (lockedAfterCheck) return;
-        lockedAfterCheck = true;
-        showingAccuracy = true;
-        const report = computeAccuracyReport();
-
-        // Show summary in the status line
-        instructionText.textContent = (report.avgDist !== null)
-          ? `Avg distance to true centers: ${report.avgDist.toFixed(1)}`
-          : "Accuracy check complete.";
-
-        // Report the actual centroids (true centers used for generating the data)
-        accuracyReport.classList.remove('hidden');
-        accuracyReportBody.innerHTML = (report.matches.length ? report.matches : trueCentersUsedForData.map((tc, idx) => ({
-          placedIdx: idx + 1,
-          target: { x: tc.x, y: tc.y },
-          dist: null
-        }))).map(m => {
-          const tX = Math.round(m.target.x);
-          const tY = Math.round(m.target.y);
-          const distTxt = (m.dist === null || Number.isNaN(m.dist)) ? '' : `  |  dist: ${m.dist.toFixed(1)}`;
-          return `<div>Target ${m.placedIdx}: (Time ${tX}, Purchase ${tY})${distTxt}</div>`;
-        }).join('');
-
-        // Lock the lab: no more actions after first accuracy check
-        checkBtn.disabled = true;
-        const resetBtn = document.getElementById('reset-btn');
-        const genBtn = document.getElementById('generate-btn');
-        resetBtn.disabled = true;
-        genBtn.disabled = true;
-        undoBtn.disabled = true;
-        resetBtn.classList.add('opacity-50', 'grayscale');
-        genBtn.classList.add('opacity-50', 'grayscale');
-        undoBtn.classList.add('opacity-50', 'grayscale');
-        statusDot.className = "w-3 h-3 rounded-full bg-slate-400";
-
-        render();
+        showAccuracyResults();
+        saveAttempt();
       };
 
       document.getElementById('admin-trigger').onclick = () => {
@@ -446,13 +432,6 @@
 
       document.getElementById('apply-admin').onclick = applyAdminSettings;
 
-// INSERT
-const genBtn = document.getElementById('generate-btn');
-if (genBtn) {
-  genBtn.disabled = true;
-  genBtn.classList.add('opacity-50', 'grayscale', 'cursor-not-allowed');
-}
-
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Backspace' && centroids.length > 0 && !showingAccuracy) {
           e.preventDefault();
@@ -465,6 +444,94 @@ if (genBtn) {
           }
         }
       });
+
+      // If this browser already finished an attempt, show it again (locked)
+      restoreAttempt();
+    }
+
+    // ---------- Accuracy results + one-attempt lock ----------
+    function showAccuracyResults() {
+      lockedAfterCheck = true;
+      showingAccuracy = true;
+      const report = computeAccuracyReport();
+
+      // Show summary in the status line
+      document.getElementById('status-bar').classList.add('status-bar-result');
+      instructionText.classList.add('status-label-result');
+      if (report.avgDist !== null) {
+        instructionText.innerHTML = `Avg distance to centers: <span class="avg-number blink">$${report.avgDist.toFixed(1)}</span>`;
+      } else {
+        instructionText.textContent = "Accuracy check complete.";
+      }
+
+      // Report the K-means centroids of this sample
+      accuracyReport.classList.remove('hidden');
+      accuracyReportBody.innerHTML = (report.matches.length ? report.matches : kmeansCenters.map((tc, idx) => ({
+        placedIdx: idx + 1,
+        target: { x: tc.x, y: tc.y },
+        dist: null
+      }))).map(m => {
+        const tX = Math.round(m.target.x);
+        const tY = Math.round(m.target.y);
+        const distTxt = (m.dist === null || Number.isNaN(m.dist)) ? '' : `  |  dist: $${m.dist.toFixed(1)}`;
+        return `<div>Target ${m.placedIdx}: (Online $${tX}, In-Store $${tY})${distTxt}</div>`;
+      }).join('');
+
+      // Lock the lab: no more actions after the first accuracy check
+      const resetBtn = document.getElementById('reset-btn');
+      checkBtn.disabled = true;
+      resetBtn.disabled = true;
+      undoBtn.disabled = true;
+      resetBtn.classList.add('opacity-50', 'grayscale');
+      undoBtn.classList.add('opacity-50', 'grayscale');
+      statusDot.className = "w-3 h-3 rounded-full bg-slate-400";
+
+      render();
+    }
+
+    // The finished attempt is saved in this browser, so refreshing the page shows the
+    // same sample and results (still locked) instead of a fresh sample.
+    const ATTEMPT_KEY = 'marketSegmentLab.attempt.v1';
+
+    function saveAttempt() {
+      try {
+        localStorage.setItem(ATTEMPT_KEY, JSON.stringify({
+          k: config.k,
+          rawData: rawData.map(p => ({ x: p.x, y: p.y })),
+          trueCenters: trueCentersUsedForData,
+          kmeansCenters,
+          markers: centroids.map(c => ({ rawX: c.rawX, rawY: c.rawY, color: c.color }))
+        }));
+      } catch (e) { /* storage unavailable: the lock then lasts until refresh */ }
+    }
+
+    function restoreAttempt() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(ATTEMPT_KEY)); } catch (e) { saved = null; }
+      if (!saved || !Array.isArray(saved.rawData) || !Array.isArray(saved.markers)) return false;
+
+      config.k = saved.k;
+      goalCountSpan.textContent = config.k;
+      rawData = saved.rawData.map(p => ({ x: p.x, y: p.y, cluster: null }));
+      trueCentersUsedForData = saved.trueCenters || [];
+      kmeansCenters = saved.kmeansCenters || [];
+      updateScales();
+      centroids = saved.markers.map(m => ({
+        rawX: m.rawX, rawY: m.rawY, svgX: rawToSvgX(m.rawX), svgY: rawToSvgY(m.rawY), color: m.color
+      }));
+      updateAssignments();
+      showAccuracyResults();
+      return true;
+    }
+
+    // Admin only: clear the saved attempt and unlock this browser
+    function unlockLab() {
+      try { localStorage.removeItem(ATTEMPT_KEY); } catch (e) { }
+      lockedAfterCheck = false;
+      showingAccuracy = false;
+      const resetBtn = document.getElementById('reset-btn');
+      resetBtn.disabled = false;
+      resetBtn.classList.remove('opacity-50', 'grayscale');
     }
 
     function syncAdminInputsToConfig() {
@@ -520,8 +587,8 @@ if (genBtn) {
       const k = parseInt(kSlider.value, 10);
       manualList.innerHTML = '';
       for (let i = 0; i < k; i++) {
-        const defaultX = config.manualCoords[i] ? config.manualCoords[i].x : (20 + i * 20);
-        const defaultY = config.manualCoords[i] ? config.manualCoords[i].y : (100 + i * 150);
+        const defaultX = config.manualCoords[i] ? config.manualCoords[i].x : DEFAULT_COORDS[i].x;
+        const defaultY = config.manualCoords[i] ? config.manualCoords[i].y : DEFAULT_COORDS[i].y;
         const div = document.createElement('div');
         div.className = 'flex items-center gap-2';
         div.innerHTML = `
@@ -534,6 +601,7 @@ if (genBtn) {
     }
 
     function applyAdminSettings() {
+      unlockLab();
       config.k = parseInt(kSlider.value, 10);
       config.population = parseInt(popSlider.value, 10);
       config.scatter = parseFloat(scatterSlider.value);
@@ -552,7 +620,7 @@ if (genBtn) {
 
         while (config.manualCoords.length < config.k) {
           const i = config.manualCoords.length;
-          config.manualCoords.push({ x: 20 + i * 15, y: 100 + i * 80 });
+          config.manualCoords.push({ ...DEFAULT_COORDS[i] });
         }
         config.manualCoords = config.manualCoords.slice(0, config.k);
       }
@@ -562,14 +630,24 @@ if (genBtn) {
       document.getElementById('admin-modal').classList.add('hidden');
     }
 
+    // Both axes are in $/month, so use the SAME scale on both: $1 covers the same number of
+    // pixels horizontally and vertically. Distances on screen then match the distances
+    // K-means and the accuracy score use.
+    let tickStep = 50;
+    function niceStep(raw) {
+      const p = Math.pow(10, Math.floor(Math.log10(raw)));
+      const f = raw / p;
+      return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * p;
+    }
     function updateScales() {
       if (rawData.length === 0) return;
-      const maxX = Math.max(...rawData.map(p => p.x), ...trueCentersUsedForData.map(c => c.x));
-      const maxY = Math.max(...rawData.map(p => p.y), ...trueCentersUsedForData.map(c => c.y));
-      scaleMaxX = Math.ceil((maxX * 1.15) / 10) * 10;
-      scaleMaxY = Math.ceil((maxY * 1.15) / 50) * 50;
-      if (scaleMaxX < 10) scaleMaxX = 100;
-      if (scaleMaxY < 10) scaleMaxY = 100;
+      const maxX = Math.max(...rawData.map(p => p.x), ...trueCentersUsedForData.map(c => c.x), 10);
+      const maxY = Math.max(...rawData.map(p => p.y), ...trueCentersUsedForData.map(c => c.y), 10);
+      const PLOT_W = 695, PLOT_H = 455;
+      const dollarsPerPx = Math.max((maxX * 1.08) / PLOT_W, (maxY * 1.08) / PLOT_H);
+      scaleMaxX = dollarsPerPx * PLOT_W;
+      scaleMaxY = dollarsPerPx * PLOT_H;
+      tickStep = niceStep(scaleMaxX / 7);
     }
 
     function rawToSvgX(val) { return 70 + (val / scaleMaxX) * 695; }
@@ -585,19 +663,22 @@ if (genBtn) {
       showingAccuracy = false;
 
       instructionText.textContent = "Initializing...";
+      instructionText.classList.remove('status-label-result');
+      document.getElementById('status-bar').classList.remove('status-bar-result');
       statusDot.className = "w-3 h-3 rounded-full bg-slate-300";
 
       if (config.manual) {
         baseCenters = config.manualCoords.map(c => ({ ...c }));
       } else if (config.pattern === 'linear') {
         for (let i = 0; i < config.k; i++) {
-          const step = 80 / (config.k + 1);
-          const baseX = step * (i + 1);
-          baseCenters.push({ x: baseX, y: baseX * 5 });
+          // Segments along the diagonal: customers who spend more in one channel spend more in both
+          const step = 220 / (config.k + 1);
+          const base = step * (i + 1);
+          baseCenters.push({ x: base, y: base });
         }
       } else {
         for (let i = 0; i < config.k; i++) {
-          baseCenters.push({ x: Math.random() * 100, y: Math.random() * 100 });
+          baseCenters.push({ x: 20 + Math.random() * 180, y: 20 + Math.random() * 180 });
         }
       }
 
@@ -609,11 +690,17 @@ if (genBtn) {
         return { x: Math.max(0, c.x + offsetX), y: Math.max(0, c.y + offsetY) };
       });
 
-      const pointsPerCenter = Math.floor(config.population / config.k);
+      // Segments of unequal size (each gets a random share between 60% and 140% of an even
+      // split), so the bigger segments pull harder and the smaller ones are easier to misjudge.
+      const weights = trueCentersUsedForData.map(() => 0.6 + Math.random() * 0.8);
+      const totalWeight = weights.reduce((s, w) => s + w, 0);
+      const counts = weights.map(w => Math.floor(config.population * w / totalWeight));
+      counts[counts.length - 1] += config.population - counts.reduce((s, n) => s + n, 0);
       trueCentersUsedForData.forEach((c, idx) => {
-        const count = (idx === config.k - 1) ? pointsPerCenter + (config.population % config.k) : pointsPerCenter;
-        const spreadX = Math.max(3, c.x * 0.12) * config.scatter;
-        const spreadY = Math.max(3, c.y * 0.12) * config.scatter;
+        const count = counts[idx];
+        // Same spread on both axes (in $), so segments are round, which suits K-means
+        const spreadX = 12 * config.scatter;
+        const spreadY = spreadX;
 
         for (let i = 0; i < count; i++) {
           const u = 1 - Math.random();
@@ -628,7 +715,89 @@ if (genBtn) {
       });
 
       updateScales();
+      kmeansCenters = runKMeans(rawData, config.k);
       resetCentroids();
+    }
+
+    // ---------- K-means (answer key) ----------
+    // Standard K-means on the sample (Euclidean distance in dollars).
+    // k-means++ starting points, many restarts, keep the solution with the lowest
+    // within-cluster sum of squares (SSE).
+    function sqDist(a, b) { return (a.x - b.x) ** 2 + (a.y - b.y) ** 2; }
+
+    function runKMeans(points, k, restarts = 30, maxIter = 100) {
+      if (points.length === 0 || k < 1) return [];
+      let best = null;
+
+      for (let r = 0; r < restarts; r++) {
+        // k-means++ initialization
+        const centers = [{ ...points[Math.floor(Math.random() * points.length)] }];
+        while (centers.length < k) {
+          const weights = points.map(p => Math.min(...centers.map(c => sqDist(p, c))));
+          const total = weights.reduce((s, w) => s + w, 0);
+          if (total === 0) { centers.push({ ...points[Math.floor(Math.random() * points.length)] }); continue; }
+          let t = Math.random() * total, i = 0;
+          while (i < points.length - 1 && t > weights[i]) { t -= weights[i]; i++; }
+          centers.push({ x: points[i].x, y: points[i].y });
+        }
+
+        // Lloyd iterations: assign to nearest center, move center to mean of its points
+        let assign = new Array(points.length).fill(-1);
+        for (let iter = 0; iter < maxIter; iter++) {
+          let changed = false;
+          points.forEach((p, j) => {
+            let bi = 0, bd = Infinity;
+            centers.forEach((c, i) => { const d = sqDist(p, c); if (d < bd) { bd = d; bi = i; } });
+            if (assign[j] !== bi) { assign[j] = bi; changed = true; }
+          });
+          const sums = centers.map(() => ({ x: 0, y: 0, n: 0 }));
+          points.forEach((p, j) => { const s = sums[assign[j]]; s.x += p.x; s.y += p.y; s.n++; });
+          sums.forEach((s, i) => {
+            if (s.n > 0) {
+              centers[i] = { x: s.x / s.n, y: s.y / s.n };
+            } else {
+              // Empty cluster: restart it at the point farthest from its center
+              let fj = 0, fd = -1;
+              points.forEach((p, j) => { const d = sqDist(p, centers[assign[j]]); if (d > fd) { fd = d; fj = j; } });
+              centers[i] = { x: points[fj].x, y: points[fj].y };
+              changed = true;
+            }
+          });
+          if (!changed) break;
+        }
+
+        const sse = points.reduce((s, p, j) => s + sqDist(p, centers[assign[j]]), 0);
+        if (!best || sse < best.sse) best = { centers: centers.map(c => ({ ...c })), sse };
+      }
+      return best.centers;
+    }
+
+    // Pair each placed marker with one K-means centroid so the TOTAL distance is as small as
+    // possible (checks every pairing; K is at most 6, so this is instant).
+    function computeMatches() {
+      const n = Math.min(centroids.length, kmeansCenters.length);
+      if (n === 0) return [];
+      const dist = (c, t) => Math.sqrt((c.rawX - t.x) ** 2 + (c.rawY - t.y) ** 2);
+      let bestPerm = null, bestTotal = Infinity;
+      const used = new Array(kmeansCenters.length).fill(false);
+      const perm = [];
+      (function search(i, total) {
+        if (total >= bestTotal) return;
+        if (i === n) { bestTotal = total; bestPerm = perm.slice(); return; }
+        for (let t = 0; t < kmeansCenters.length; t++) {
+          if (used[t]) continue;
+          used[t] = true; perm.push(t);
+          search(i + 1, total + dist(centroids[i], kmeansCenters[t]));
+          perm.pop(); used[t] = false;
+        }
+      })(0, 0);
+      return bestPerm.map((t, i) => ({
+        placedIdx: i + 1,
+        placed: { x: centroids[i].rawX, y: centroids[i].rawY },
+        target: { x: kmeansCenters[t].x, y: kmeansCenters[t].y },
+        color: centroids[i].color,
+        dist: dist(centroids[i], kmeansCenters[t])
+      }));
     }
 
     function addCentroid(svgX, svgY) {
@@ -665,12 +834,8 @@ if (genBtn) {
         let minDist = Infinity;
         let closest = 0;
         centroids.forEach((c, i) => {
-          // VISUAL (SVG-space) distance instead of raw data distance
-const px = rawToSvgX(p.x);
-const py = rawToSvgY(p.y);
-const cx = rawToSvgX(c.rawX);
-const cy = rawToSvgY(c.rawY);
-const d = (px - cx) ** 2 + (py - cy) ** 2;
+          // Same distance K-means uses: Euclidean distance in dollars (matches the screen, since both axes share one scale)
+          const d = (p.x - c.rawX) ** 2 + (p.y - c.rawY) ** 2;
 
           if (d < minDist) { minDist = d; closest = i; }
         });
@@ -679,30 +844,7 @@ const d = (px - cx) ** 2 + (py - cy) ** 2;
     }
 
     function computeAccuracyReport() {
-      const tempTrue = [...trueCentersUsedForData];
-      const matches = [];
-
-      centroids.forEach((c, i) => {
-        let bestIdx = -1;
-        let bestDist = Infinity;
-
-        tempTrue.forEach((tc, tIdx) => {
-          if (tc === null) return;
-          const d = Math.sqrt((c.rawX - tc.x) ** 2 + (c.rawY - tc.y) ** 2);
-          if (d < bestDist) { bestDist = d; bestIdx = tIdx; }
-        });
-
-        if (bestIdx !== -1) {
-          matches.push({
-            placedIdx: i + 1,
-            placed: { x: c.rawX, y: c.rawY },
-            target: { x: tempTrue[bestIdx].x, y: tempTrue[bestIdx].y },
-            dist: bestDist
-          });
-          tempTrue[bestIdx] = null;
-        }
-      });
-
+      const matches = computeMatches();
       const avgDist = matches.length ? matches.reduce((s, m) => s + m.dist, 0) / matches.length : null;
       return { matches, avgDist };
     }
@@ -717,14 +859,14 @@ const d = (px - cx) ** 2 + (py - cy) ** 2;
       }
       let ticks = '';
       let grid = '';
-      for (let i = 0; i <= 5; i++) {
-        const xVal = (i / 5) * scaleMaxX;
-        const yVal = (i / 5) * scaleMaxY;
-        const sx = rawToSvgX(xVal);
-        const sy = rawToSvgY(yVal);
-        ticks += `<text x="${sx}" y="505" class="tick-text" text-anchor="middle">${Math.round(xVal)}</text>`;
+      for (let v = 0; v <= scaleMaxX + 1e-9; v += tickStep) {
+        const sx = rawToSvgX(v);
+        ticks += `<text x="${sx}" y="505" class="tick-text" text-anchor="middle">$${Math.round(v)}</text>`;
         grid += `<line x1="${sx}" y1="490" x2="${sx}" y2="35" stroke="#f1f5f9" stroke-width="1" />`;
-        ticks += `<text x="60" y="${sy + 4}" class="tick-text" text-anchor="end">${Math.round(yVal)}</text>`;
+      }
+      for (let v = 0; v <= scaleMaxY + 1e-9; v += tickStep) {
+        const sy = rawToSvgY(v);
+        ticks += `<text x="60" y="${sy + 4}" class="tick-text" text-anchor="end">$${Math.round(v)}</text>`;
         grid += `<line x1="70" y1="${sy}" x2="765" y2="${sy}" stroke="#f1f5f9" stroke-width="1" />`;
       }
       ticksGroup.innerHTML = ticks;
@@ -744,22 +886,7 @@ const d = (px - cx) ** 2 + (py - cy) ** 2;
       `).join('');
 
       if (showingAccuracy) {
-        const matchedTrueCenters = [];
-        const tempTrueCenters = [...trueCentersUsedForData];
-
-        centroids.forEach((c, i) => {
-          let bestIdx = -1;
-          let bestDist = Infinity;
-          tempTrueCenters.forEach((tc, tIdx) => {
-            if (tc === null) return;
-            const d = Math.sqrt((c.rawX - tc.x) ** 2 + (c.rawY - tc.y) ** 2);
-            if (d < bestDist) { bestDist = d; bestIdx = tIdx; }
-          });
-          if (bestIdx !== -1) {
-            matchedTrueCenters.push({ ...tempTrueCenters[bestIdx], color: c.color, id: i + 1 });
-            tempTrueCenters[bestIdx] = null;
-          }
-        });
+        const matchedTrueCenters = computeMatches().map(m => ({ x: m.target.x, y: m.target.y, color: m.color, id: m.placedIdx }));
 
         trueLayer.innerHTML = matchedTrueCenters.map((tc) => {
           const sx = rawToSvgX(tc.x);
@@ -801,43 +928,44 @@ const d = (px - cx) ** 2 + (py - cy) ** 2;
       renderMetricCards();
     }
 
+    // One card per cluster, always shown in a single row. Clusters not placed yet show a
+    // dashed placeholder of the same size, so placing markers never moves the chart.
+    let lastCardCount = 0;
     function renderMetricCards() {
-      if (centroids.length === 0) {
-        emptyState.style.display = 'block';
-        return;
-      }
+      metricsContainer.style.setProperty('--k', config.k);
       emptyState.style.display = 'none';
+      metricsContainer.querySelectorAll('.segment-card').forEach(c => c.remove());
 
-      centroids.forEach((c, i) => {
-        const cardId = `card-segment-${i}`;
-        let card = document.getElementById(cardId);
-
-        if (card) {
-          card.querySelector('.time-val').textContent = Math.round(c.rawX) + ' min';
-          card.querySelector('.spend-val').textContent = '$' + Math.round(c.rawY);
-        } else {
-          card = document.createElement('div');
-          card.id = cardId;
-          card.className = 'segment-card bg-white rounded-2xl shadow-sm border p-4 mb-4 border-slate-200';
-          card.innerHTML = `
-            <div class="flex items-center gap-2 mb-3">
-              <span class="w-6 h-6 flex items-center justify-center rounded-lg text-[10px] font-black text-white" style="background-color: ${c.color}">${i + 1}</span>
-              <h3 class="font-bold text-slate-800 text-sm">Cluster ${i + 1}</h3>
+      for (let i = 0; i < config.k; i++) {
+        const c = centroids[i];
+        const card = document.createElement('div');
+        card.id = `card-segment-${i}`;
+        const isNew = c && i === centroids.length - 1 && centroids.length > lastCardCount;
+        card.className = 'segment-card rounded-2xl p-4 ' + (c
+          ? 'bg-white shadow-sm border border-slate-200' + (isNew ? ' card-new' : '')
+          : 'border border-dashed border-slate-300');
+        const badgeColor = c ? c.color : '#cbd5e1';
+        const timeTxt = c ? '$' + Math.round(c.rawX) : '—';
+        const spendTxt = c ? '$' + Math.round(c.rawY) : '—';
+        card.innerHTML = `
+          <div class="flex items-center gap-2 mb-3">
+            <span class="w-6 h-6 flex-shrink-0 flex items-center justify-center rounded-lg text-[10px] font-black text-white" style="background-color: ${badgeColor}">${i + 1}</span>
+            <h3 class="font-bold text-sm ${c ? 'text-slate-800' : 'text-slate-400'}">Cluster ${i + 1}</h3>
+          </div>
+          <div class="space-y-2">
+            <div class="flex flex-col lg:flex-row lg:justify-between text-xs font-mono">
+              <span class="text-slate-400">Online</span>
+              <span class="time-val font-bold ${c ? 'text-slate-700' : 'text-slate-300'}">${timeTxt}</span>
             </div>
-            <div class="space-y-2">
-              <div class="flex justify-between text-xs font-mono">
-                <span class="text-slate-400">Time</span>
-                <span class="time-val font-bold text-slate-700">${Math.round(c.rawX)} min</span>
-              </div>
-              <div class="flex justify-between text-xs font-mono">
-                <span class="text-slate-400">Purchase</span>
-                <span class="spend-val font-bold text-slate-700">$${Math.round(c.rawY)}</span>
-              </div>
+            <div class="flex flex-col lg:flex-row lg:justify-between text-xs font-mono">
+              <span class="text-slate-400">In-Store</span>
+              <span class="spend-val font-bold ${c ? 'text-slate-700' : 'text-slate-300'}">${spendTxt}</span>
             </div>
-          `;
-          metricsContainer.appendChild(card);
-        }
-      });
+          </div>
+        `;
+        metricsContainer.appendChild(card);
+      }
+      lastCardCount = centroids.length;
     }
 
     window.onload = init;
